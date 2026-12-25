@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/English-Hub1/SGSS-Notepad-Windows/releases/latest"><strong>Download Latest Windows Installer</strong></a> ·
-  <a href="https://github.com/English-Hub1/SGSS-Notepad-Android"><strong>SGSS Notepad for Android</strong></a> ·
+  <a href="https://github.com/Walusimbi-Leon/SGSS-Notepad-Windows/releases/latest"><strong>Download Latest Windows Installer</strong></a> ·
+  <a href="https://github.com/Walusimbi-Leon/SGSS-Notepad-Android"><strong>SGSS Notepad for Android</strong></a> ·
   <a href="https://donate-to-sgss.pages.dev/"><strong>Donate / Support SGSS</strong></a> ·
   <a href="https://discord.gg/sRdgEJmDwp"><strong>Discord Community</strong></a>
 </p>
@@ -59,7 +59,7 @@
 
 ## Download & Installation
 
-1. Open the [Releases page](https://github.com/English-Hub1/SGSS-Notepad-Windows/releases/latest).
+1. Open the [Releases page](https://github.com/Walusimbi-Leon/SGSS-Notepad-Windows/releases/latest).
 2. Download the latest **`SGSS-Notepad-Version-*.exe`** installer.
 3. Run the installer and follow the setup wizard (supports choosing your preferred installation folder).
 
@@ -75,7 +75,7 @@
 ### Build Steps
 
 ```bash
-git clone https://github.com/English-Hub1/SGSS-Notepad-Windows.git
+git clone https://github.com/Walusimbi-Leon/SGSS-Notepad-Windows.git
 cd SGSS-Notepad-Windows
 corepack enable
 yarn install --no-immutable
