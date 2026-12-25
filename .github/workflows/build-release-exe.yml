@@ -1,0 +1,133 @@
+name: Build and Release SGSS Notepad Windows Installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_date:
+        description: "Optional version date suffix (YYYY.M.D). Leave empty to use UTC today."
+        required: false
+        type: string
+      repo_display_name:
+        description: "Display name used in the EXE filename and release title."
+        required: false
+        default: "SGSS-Notepad"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-2025
+
+    env:
+      BUILD_SEQUENCIAL: "1"
+      IS_CONTINUOUS_INTEGRATION: "1"
+      SKIP_ONENOTE_CONVERTER_BUILD: "1"
+      ONNXRUNTIME_NODE_INSTALL: "skip"
+      SIGN_APPLICATION: "0"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Enable Corepack and Yarn
+        shell: bash
+        env:
+          COREPACK_NETWORK_TIMEOUT: "60000"
+        run: |
+          corepack enable
+          for i in 1 2 3; do
+            corepack prepare --activate && break
+            echo "corepack prepare failed (attempt $i), retrying in 15s..."
+            sleep 15
+          done
+
+      - name: Determine release version
+        id: meta
+        shell: bash
+        run: |
+          DATE_STR="${{ inputs.release_date }}"
+          if [ -z "$DATE_STR" ]; then
+            DATE_STR="$(date -u +%Y.%-m.%-d)"
+          fi
+          DISPLAY_NAME="${{ inputs.repo_display_name }}"
+          if [ -z "$DISPLAY_NAME" ]; then
+            DISPLAY_NAME="SGSS-Notepad"
+          fi
+          TAG="Version-${DATE_STR}"
+          EXE_NAME="${DISPLAY_NAME}-${TAG}.exe"
+          echo "date_str=${DATE_STR}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "exe_name=${EXE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "display_name=${DISPLAY_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies (with retries)
+        shell: pwsh
+        run: |
+          $env:BUILD_SEQUENCIAL = "1"
+          $env:IS_CONTINUOUS_INTEGRATION = "1"
+          $env:SKIP_ONENOTE_CONVERTER_BUILD = "1"
+          $env:ONNXRUNTIME_NODE_INSTALL = "skip"
+          for ($i = 1; $i -le 3; $i++) {
+            yarn install --no-immutable
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            if ($i -eq 3) { exit $LASTEXITCODE }
+            Write-Host "yarn install failed (attempt $i/3), retrying in 15s..."
+            Start-Sleep -Seconds 15
+          }
+
+      - name: Build Windows installer (x64)
+        shell: pwsh
+        working-directory: packages/app-desktop
+        run: |
+          yarn gulp before-dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          yarn electronRebuild
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          yarn electron-builder --x64 --publish=never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stage release installer
+        shell: bash
+        env:
+          EXE_NAME: ${{ steps.meta.outputs.exe_name }}
+        run: |
+          SRC_EXE="$(find packages/app-desktop/dist -maxdepth 1 -name "*.exe" | grep -vi "uninstaller" | head -n 1)"
+          if [ -z "$SRC_EXE" ] || [ ! -f "$SRC_EXE" ]; then
+            echo "ERROR: No NSIS installer found in packages/app-desktop/dist"
+            ls -la packages/app-desktop/dist || true
+            exit 1
+          fi
+          mkdir -p release-artifacts
+          cp "$SRC_EXE" "release-artifacts/${EXE_NAME}"
+          ls -lh "release-artifacts/${EXE_NAME}"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "${{ steps.meta.outputs.display_name }} ${{ steps.meta.outputs.tag }}"
+          draft: false
+          prerelease: false
+          generate_release_notes: false
+          body: |
+            Release build of **SGSS Notepad for Windows** (`org.sgss.notepad`).
+
+            - **Installer:** `${{ steps.meta.outputs.exe_name }}`
+            - **Installer GUID:** `7F3E2D1A-8B4C-4E91-9A25-6C0D8E4F1B37`
+            - **Platform:** Windows 10 / 11 (x64)
+            - **License:** AGPL-3.0-or-later
+
+            Support SGSS: https://donate-to-sgss.pages.dev/
+          files: release-artifacts/${{ steps.meta.outputs.exe_name }}
